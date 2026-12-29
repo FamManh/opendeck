@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
-import { io } from 'socket.io-client'
+import { RoomConnection, roomSocketUrl } from '../apps/frontend/src/realtime/socket'
 
 const PASSWORD = 'correct-horse-9'
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
@@ -156,7 +156,7 @@ test('50 people: the room falls back to a grid and nothing overlaps', async ({ b
     await ctx.request.post('/api/guests', { data: { name: `Member ${i + 1}`, avatar: 'owl' } })
     await ctx.request.post(`/api/rooms/${slug}/join`, { data: {} })
     const cookie = (await ctx.cookies()).map(c => `${c.name}=${c.value}`).join('; ')
-    sockets.push(io('http://localhost:3001/room', { auth: { slug }, extraHeaders: { cookie }, transports: ['websocket'] }))
+    sockets.push(new RoomConnection(() => new WebSocket(roomSocketUrl('http://localhost:3001', slug), { headers: { cookie } } as never)))
     await ctx.close()
   }
   await expect(host.page.locator('[data-slot=seat]')).toHaveCount(50, { timeout: 30_000 })
@@ -179,11 +179,16 @@ test('host controls: kick, hand over host, successor, lock, new session', async 
   await expect(host.page.locator('[data-slot=seat]')).toHaveCount(3)
 
   await host.page.getByRole('button', { name: 'Members' }).click()
-  await expect(host.page.getByRole('button', { name: 'Make Khach the host' })).toBeDisabled()
-  await host.page.getByRole('button', { name: 'Make Viet the next host' }).click()
-  await expect(host.page.getByRole('button', { name: 'Make Viet the next host' })).toHaveAttribute('aria-pressed', 'true')
-  await host.page.getByRole('button', { name: 'Remove Khach from the room' }).click()
-  await host.page.getByRole('dialog').last().getByRole('button', { name: 'Remove', exact: true }).click()
+  const actions = (name: string) => host.page.getByRole('button', { name: `Actions for ${name}` }).click()
+  const pick = (item: string) => host.page.getByRole('menuitem', { name: item }).click()
+  await actions('Viet')
+  await pick('Make next host')
+  await expect(host.page.locator('[data-slot=person]').filter({ hasText: 'Viet' })).toContainText('Next host')
+  await actions('Khach')
+  await expect(host.page.getByRole('menuitem', { name: 'Make host' })).toBeDisabled()
+  await pick('Remove from room')
+  await host.page.getByLabel("Don't let them rejoin this room").click()
+  await host.page.getByRole('button', { name: 'Remove and ban' }).click()
   await expect(guest.page.getByText('You are no longer in the room')).toBeVisible()
   await guest.page.reload()
   await expect(guest.page.getByText('You are no longer in the room')).toBeVisible()
@@ -208,7 +213,8 @@ test('host controls: kick, hand over host, successor, lock, new session', async 
   }).toPass()
 
   await host.page.getByRole('button', { name: 'Members' }).click()
-  await host.page.getByRole('button', { name: 'Make Viet the host' }).click()
+  await actions('Viet')
+  await pick('Make host')
   await expect(member.page.getByRole('button', { name: 'Add tasks' }).first()).toBeVisible()
   await Promise.all([host, member, guest, late].map(p => p.ctx.close()))
 })
@@ -317,7 +323,8 @@ test('questions from an observer, reasons after the reveal, round history, plot 
   await host.page.getByRole('button', { name: 'Mark as answered' }).click()
   await expect(obs.page.locator('[data-slot=question]')).toContainText('Answered')
 
-  await vote(a, '2')
+  // Two steps apart: the plot twist. Three or more would set off the bomb instead.
+  await vote(a, '5')
   await vote(b, '13')
   await expect(host.page.locator('[data-status=voted]')).toHaveCount(2)
   await reveal(host)

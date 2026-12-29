@@ -1,9 +1,7 @@
-import { spawn, type ChildProcess } from 'node:child_process'
-import { io, type Socket } from 'socket.io-client'
+import { RoomConnection, roomSocketUrl } from '../apps/frontend/src/realtime/socket'
 
-// Starts the built backend (apps/backend/dist) on its own port unless LOAD_URL points at a running one.
-const PORT = Number(process.env.LOAD_PORT ?? 3199)
-const BASE = process.env.LOAD_URL ?? `http://localhost:${PORT}`
+// Needs a running backend: `pnpm dev:backend`, or LOAD_URL=https://… for a deployed one.
+const BASE = process.env.LOAD_URL ?? 'http://localhost:3001'
 const P95_LIMIT_MS = 300
 const CARDS = ['1', '2', '3', '5', '8', '13', '21']
 
@@ -11,7 +9,7 @@ interface PublicState {
   participants: Record<string, unknown>
   current: { status: 'voting' | 'revealed'; voted: string[]; myVote: string | null; votes: Record<string, string> | null } | null
 }
-interface Client { name: string; pid: string; socket: Socket; state: PublicState | null; errors: string[] }
+interface Client { name: string; pid: string; socket: RoomConnection; state: PublicState | null; errors: string[] }
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 const now = () => performance.now()
@@ -43,7 +41,7 @@ function mergeCookies(jar: string[], add: string[]): string[] {
 }
 
 function connect(slug: string, cookies: string[], name: string, pid: string): Promise<Client> {
-  const socket = io(`${BASE}/room`, { auth: { slug }, extraHeaders: { cookie: cookies.join('; ') }, transports: ['websocket'], reconnection: false })
+  const socket = new RoomConnection(() => new WebSocket(roomSocketUrl(BASE, slug), { headers: { cookie: cookies.join('; ') } } as never), false)
   const c: Client = { name, pid, socket, state: null, errors: [] }
   socket.on('state', (s: PublicState) => { c.state = s })
   socket.on('conn:error', (e: { code: string }) => c.errors.push(e.code))
@@ -57,9 +55,10 @@ function connect(slug: string, cookies: string[], name: string, pid: string): Pr
 
 function send(c: Client, cmd: Record<string, unknown>): Promise<void> {
   return new Promise((resolve, reject) => {
-    c.socket.timeout(10_000).emit('cmd', cmd, (err: Error | null, ack: { ok: boolean; code?: string }) => {
-      if (err) reject(err)
-      else if (!ack.ok) reject(new Error(`${c.name}: ${cmd.type} -> ${ack.code}`))
+    const timer = setTimeout(() => reject(new Error(`${c.name}: ${cmd.type} timed out`)), 10_000)
+    c.socket.emit('cmd', cmd, (ack: { ok: boolean; code?: string }) => {
+      clearTimeout(timer)
+      if (!ack.ok) reject(new Error(`${c.name}: ${cmd.type} -> ${ack.code}`))
       else resolve()
     })
   })
@@ -132,26 +131,18 @@ async function runRound(n: number): Promise<{ voteMs: number[]; revealMs: number
 }
 
 async function main(): Promise<void> {
-  let server: ChildProcess | undefined
-  if (!process.env.LOAD_URL) {
-    server = spawn('node', ['dist/main.js'], { cwd: 'apps/backend', stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, PORT: String(PORT) } })
-  }
-  try {
-    await waitForHealth()
-    const r20 = await runRound(20)
-    const v20 = p95(r20.voteMs)
-    const rv20 = p95(r20.revealMs)
-    console.log(`20 clients: vote p95=${v20.toFixed(1)}ms reveal p95=${rv20.toFixed(1)}ms`)
-    const r50 = await runRound(50)
-    console.log(`50 clients: vote p95=${p95(r50.voteMs).toFixed(1)}ms reveal p95=${p95(r50.revealMs).toFixed(1)}ms`)
+  await waitForHealth()
+  const r20 = await runRound(20)
+  const v20 = p95(r20.voteMs)
+  const rv20 = p95(r20.revealMs)
+  console.log(`20 clients: vote p95=${v20.toFixed(1)}ms reveal p95=${rv20.toFixed(1)}ms`)
+  const r50 = await runRound(50)
+  console.log(`50 clients: vote p95=${p95(r50.voteMs).toFixed(1)}ms reveal p95=${p95(r50.revealMs).toFixed(1)}ms`)
 
-    const problems = [...r20.problems, ...r50.problems]
-    if (problems.length) throw new Error(`lost votes or errors:\n${problems.slice(0, 10).join('\n')}`)
-    if (Math.max(v20, rv20) >= P95_LIMIT_MS) throw new Error(`p95(20) ${Math.max(v20, rv20).toFixed(1)}ms >= ${P95_LIMIT_MS}ms`)
-    console.log(`p95(20) < ${P95_LIMIT_MS}ms`)
-  } finally {
-    server?.kill()
-  }
+  const problems = [...r20.problems, ...r50.problems]
+  if (problems.length) throw new Error(`lost votes or errors:\n${problems.slice(0, 10).join('\n')}`)
+  if (Math.max(v20, rv20) >= P95_LIMIT_MS) throw new Error(`p95(20) ${Math.max(v20, rv20).toFixed(1)}ms >= ${P95_LIMIT_MS}ms`)
+  console.log(`p95(20) < ${P95_LIMIT_MS}ms`)
 }
 
 main().then(() => process.exit(0), e => { console.error(e instanceof Error ? e.message : e); process.exit(1) })

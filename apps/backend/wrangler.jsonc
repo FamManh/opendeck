@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "opendeck",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  // Vite build của frontend; chỉ /api/* chạy qua Worker, còn lại trả file tĩnh (route lạ → index.html).
+  "assets": {
+    "directory": "../frontend/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // Domain riêng (zone nằm trong cùng tài khoản Cloudflare); địa chỉ workers.dev vẫn giữ.
+  "routes": [{ "pattern": "deck.viconsol.net", "custom_domain": true }],
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }] },
+  "exports": { "RoomObject": { "type": "durable-object", "storage": "sqlite" } },
+  "d1_databases": [{ "binding": "DB", "database_name": "opendeck", "database_id": "eea19bbf-6d35-4526-bae9-48f104fe3ec8", "migrations_dir": "migrations" }],
+  // Quên mật khẩu đang tắt vì không gửi mail. Bật lại: bỏ comment 2 dòng dưới (cần Workers Paid và domain đã thêm vào
+  // Email Sending) và đổi PASSWORD_RESET_ENABLED trong apps/frontend/src/lib/features.ts.
+  // "send_email": [{ "name": "EMAIL" }],
+  // "vars": { "MAIL_FROM": "no-reply@viconsol.net" },
+  "secrets": { "required": ["COOKIE_SECRET"] },
+  "observability": { "enabled": true }
+}

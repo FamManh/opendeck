@@ -1,3 +1,0 @@
-import { Init1761800000000 } from './1761800000000-Init'
-import { Guests1761900000000 } from './1761900000000-Guests'
-export const MIGRATIONS = [Init1761800000000, Guests1761900000000]

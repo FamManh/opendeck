@@ -9,6 +9,7 @@ import type { Species } from '@/components/game/Mascot'
 import { NAME_MAX } from '@/domain'
 import { api } from '@/lib/api'
 import { errorMessage } from '@/lib/errors'
+import { stretchPassword } from '@/lib/stretch'
 import { useAuthStore, type User } from '@/lib/useMe'
 import { safeNext } from './Login'
 
@@ -28,7 +29,7 @@ export function RegisterPage() {
     setBusy(true)
     setError(null)
     try {
-      const { user } = await api.post<{ user: User }>('/auth/register', { email, password, displayName: displayName.trim(), avatar })
+      const { user } = await api.post<{ user: User }>('/auth/register', { email, password: await stretchPassword(email, password), displayName: displayName.trim(), avatar })
       useAuthStore.getState().setUser(user)
       navigate(safeNext(params.get('next')), { replace: true })
     } catch (err) {

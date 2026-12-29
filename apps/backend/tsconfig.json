@@ -1,15 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "module": "CommonJS",
-    "moduleResolution": "Node",
-    "experimentalDecorators": true,
-    "emitDecoratorMetadata": true,
-    "strictPropertyInitialization": false,
-    "noEmit": false,
-    "outDir": "dist",
-    "sourceMap": true,
-    "types": ["node", "vitest/globals"]
-  },
-  "include": ["src", "test", "vitest.config.ts", "vitest.e2e.config.ts"]
+  "compilerOptions": { "lib": ["ES2022"], "types": ["@cloudflare/workers-types", "node", "vitest/globals"] },
+  "include": ["src"]
 }
