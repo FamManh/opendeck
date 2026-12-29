@@ -1,2 +1,13 @@
-// Phải được import đầu tiên: decorator của gateway đọc process.env lúc nạp module, trước khi ConfigModule chạy.
-try { process.loadEnvFile('.env') } catch { /* .env là tuỳ chọn khi biến môi trường đã có sẵn */ }
+import type { RoomObject } from './room/room-object'
+
+export interface Env {
+  DB: D1Database
+  ROOMS: DurableObjectNamespace<RoomObject>
+  /** Không có binding này thì tính năng quên mật khẩu tắt. */
+  EMAIL?: SendEmail
+  /** Khoá ký cookie `gid` và `rj_<slug>`. */
+  COOKIE_SECRET: string
+  MAIL_FROM?: string
+  /** Chỉ cần khi frontend chạy ở origin khác Worker (Vite dev). */
+  APP_URL?: string
+}

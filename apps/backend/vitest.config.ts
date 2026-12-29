@@ -1,8 +1,6 @@
-import swc from 'unplugin-swc'
 import { defineConfig } from 'vitest/config'
 
-// SWC emits decorator metadata, which Nest dependency injection needs (esbuild does not).
+// `src`: unit test thuần. `test`: chạy bundle thật trên workerd qua Miniflare (cần `pnpm build` trước).
 export default defineConfig({
-  plugins: [swc.vite({ module: { type: 'es6' } })],
-  test: { globals: true, include: ['src/**/*.test.ts'] },
+  test: { globals: true, include: ['**/*.test.ts'], testTimeout: 20_000, hookTimeout: 20_000 },
 })

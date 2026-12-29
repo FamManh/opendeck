@@ -4,3 +4,7 @@ coverage/
 .env
 test-results/
 playwright-report/
+.wrangler/
+.dev.vars
+.wrangler-mail-*.jsonc
+.DS_Store

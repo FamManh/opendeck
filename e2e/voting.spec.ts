@@ -46,7 +46,7 @@ test('host, registered voter and guest estimate two tasks and export the summary
 
     const startBtn = host.page.locator('[data-slot=task-card]').getByRole('button', { name: 'Start voting' })
     await startBtn.click()
-    await vote(voter.page, '3')
+    await vote(voter.page, '5')
     await vote(guest.page, '13')
     await expect(host.page.locator('[data-status=voted]')).toHaveCount(2)
     await host.page.getByRole('button', { name: 'Reveal cards' }).click()
